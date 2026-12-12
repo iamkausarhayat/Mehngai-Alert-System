@@ -7,7 +7,7 @@ Run it with:
 This file only builds the menu and loads the data and models once.
 Each menu page lives in its own file inside the 'ui' folder:
     ui/page_data.py     -> Menu 1 (Student A)
-    ui/page_models.py   -> Menu 2 (Student B)
+    ui/page_models.py   -> Menu 2 (Student B vs Student C)
     ui/page_alert.py    -> Menu 3 (Student B) + ui/advice_box.py (Student C)
     ui/page_kmeans.py   -> Menu 4 (Student C)
 """
@@ -16,7 +16,8 @@ import os
 import streamlit as st
 
 from src.data_module import load_data, clean_data, ITEMS
-from src.model_module import MODEL_FILE, load_models, train_and_save
+from src.compare_module import BEST_FILE, train_and_save_best
+from src.model_module import load_models
 from ui.page_data import show_data_page
 from ui.page_models import show_models_page
 from ui.page_alert import show_alert_page
@@ -33,10 +34,10 @@ def get_data():
 
 @st.cache_resource
 def get_bundle(_df):
-    """Load the saved models. If the file is missing, train and save them first."""
-    bundle = load_models(MODEL_FILE)
+    """Load the saved winner models. If the file is missing, compare B and C, then train and save them."""
+    bundle = load_models(BEST_FILE)
     if bundle is None:
-        bundle = train_and_save(_df, ITEMS, MODEL_FILE)
+        bundle = train_and_save_best(_df, ITEMS, BEST_FILE)
     return bundle
 
 

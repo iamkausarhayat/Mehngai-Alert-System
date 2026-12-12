@@ -7,6 +7,7 @@ We predict next month's price (model_module) and show advice (advice_box).
 
 import streamlit as st
 
+from src.compare_module import owner_of
 from src.model_module import build_monthly, predict_next
 from ui.advice_box import show_advice
 
@@ -54,7 +55,8 @@ def show_alert_page(df, bundle, items):
     x, y = st.columns(2)
     x.metric("Predicted price next month", f"{price:,.1f} PKR")
     y.metric("Predicted change", f"{pct:+.1f}%")
-    st.caption(f"Model used for {item}: {bundle[item]['model_name']} "
-               f"(average test error about {bundle[item]['mae']:.1f} PKR).")
+    name = bundle[item]["model_name"]
+    st.caption(f"Model used for {item}: {name} (winner of Student {owner_of(name)}). "
+               f"Average test error about {bundle[item]['mae']:.1f} PKR.")
 
     show_advice(pct)                            # Student C's part
