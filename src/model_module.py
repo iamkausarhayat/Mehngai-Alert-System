@@ -5,13 +5,18 @@ What this file does:
     1. Turns the clean price table into one row per (city, month) with
        "last 3 months" features and a target (next month's price change).
     2. Splits the data by time into train (old months) and test (new months).
-    3. Trains and compares 5 options and measures them with MAE, RMSE and R2.
+    3. Trains and tests Student B's models (Naive baseline, KNN k=3, KNN k=7)
+       and measures them with MAE, RMSE and R2.
     4. Saves the best model for each item and predicts next month's price.
+
+Student C's model (neural network) lives in nn_module.py. The two are compared
+in compare_module.py, which uses the functions of this file. That is why
+evaluate_models() and train_and_save() can also take a dictionary of models.
 
 Main idea:
     We do NOT predict the price in rupees directly. We predict the PERCENTAGE
     CHANGE for next month, and then turn it back into rupees. Prices have gone
-    up for many years, and models like KNN and Random Forest cannot predict
+    up for many years, and models like KNN cannot predict
     values outside the range they saw in training. Percentage change stays in
     a similar range every year, so it is a much better target.
 
@@ -25,9 +30,7 @@ import pandas as pd
 import joblib
 import matplotlib.pyplot as plt
 
-from sklearn.linear_model import LinearRegression
 from sklearn.neighbors import KNeighborsRegressor
-from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
@@ -109,26 +112,26 @@ def time_split(m, train_fraction=TRAIN_FRACTION):
 # ---------------------------------------------------------------
 def get_models():
     """
-    5 options. The Naive one has no model (None): it always says
-    "next month's price = this month's price".
+    Student B's models. The Naive one has no model (None): it always says
+    "next month's price = this month's price". It is only a baseline to beat.
     KNN needs scaled features (StandardScaler), because it works with distances.
+    The two KNN settings (k=3 and k=7) are compared with each other.
     """
     return {
         NAIVE: None,
-        "Linear Regression": LinearRegression(),
         "KNN (k=3)": make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=3)),
         "KNN (k=7)": make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=7)),
-        "Random Forest": RandomForestRegressor(n_estimators=200, min_samples_leaf=5,
-                                               random_state=42),
     }
 
 
 # ---------------------------------------------------------------
 # 4. Evaluate: train, predict, measure
 # ---------------------------------------------------------------
-def evaluate_models(df, item):
+def evaluate_models(df, item, models=None):
     """
     Train all models on the old months and test them on the new months.
+    models : dictionary {name: model}. If it is not given, Student B's models are used.
+             (compare_module.py gives B's and C's models together.)
     Returns:
         results : table with MAE, RMSE, R2 for each model (best first)
         preds   : dictionary {model name: predicted prices on the test rows}
@@ -140,7 +143,7 @@ def evaluate_models(df, item):
     actual = m.loc[test, "next_price"]            # real prices next month
 
     rows, preds = [], {}
-    for name, model in get_models().items():
+    for name, model in (models or get_models()).items():
         if model is None:
             change = np.zeros(test.sum())         # naive: 0% change
         else:
@@ -169,7 +172,7 @@ def plot_predictions(test_m, preds, item, names=None):
     Chart: real price vs predicted price (average of all cities, test months only).
     Returns the matplotlib figure.
     """
-    names = names or [NAIVE, "KNN (k=7)", "Random Forest"]
+    names = names or list(preds.keys())
     t = test_m[["month", "next_price"]].copy()
     for n in names:
         t[n] = preds[n]
@@ -191,20 +194,22 @@ def plot_predictions(test_m, preds, item, names=None):
 # ---------------------------------------------------------------
 # 5. Save the best model for each item
 # ---------------------------------------------------------------
-def train_and_save(df, items, path=MODEL_FILE):
+def train_and_save(df, items, path=MODEL_FILE, models=None):
     """
     For each item: find the best real model (lowest MAE, Naive is not counted),
     train it again on ALL data, and save everything in one file.
+    models : dictionary {name: model} to choose from (default: Student B's models).
     """
     bundle = {}
     for item in items:
-        results, _, _ = evaluate_models(df, item)
+        models_now = models or get_models()
+        results, _, _ = evaluate_models(df, item, models_now)
         real = results[results["Model"] != NAIVE]
         best_name = real.iloc[0]["Model"]                # lowest MAE among real models
 
         m = build_monthly(df, item).dropna()
         X = make_X(m)
-        model = get_models()[best_name]
+        model = models_now[best_name]
         model.fit(X, m["target"])                        # final model sees all data
 
         bundle[item] = {
